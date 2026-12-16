@@ -14,6 +14,21 @@ dataset it touched — confirmed on 4/5 CNFinBench `20b` datasets, still under i
 metrics quoted below for those 4 use the last known-good measurement (pre-`infer_retry`), explicitly
 marked. Hard accuracy/precision/recall/F1 numbers are unaffected — they don't depend on confidence.
 
+*Status update (2026-12-15):* three `infer_retry`-related fixes landed after this note was written,
+but none of them explains the 0-confidence symptom, so it is still **unconfirmed**:
+- `202964e` (2026-10-01): recovered items are now written to `output-k3.json` one at a time, so they
+  are no longer lost (29-31 of 31-33 recovered items had gone missing on `cnfinbench-pooled`).
+- `ca9ac28` (2026-10-01), the root cause of those "failures": the API sometimes returns the verdict
+  in `reasoning_content` with `content` null; `call_llm_api` now falls back to it.
+- `e736a49` (2026-10-03): eval accepts a `Confidence` key and numeric strings (2 records).
+
+Ruled out: retried items reuse the prompt stored in `failed.json`, but the confidence instruction was
+added 2026-08-10, before `infer_retry` (2026-09-09) and these runs, so the stored prompts already ask
+for it. Unit tests for retry/infer/eval pass (72). To settle it: on HiPerGator, count records with a
+`confidence` field in `output-k3.json` and in `output-k3_corrected.json` (what eval reads) for one
+affected CNFinBench 20b dataset. 120b is canonical now (`RESULTS_SUMMARY.md`); its CNFinBench runs
+had 0% API failures (no retry), so the issue affects the historical 20b CNFinBench ranking metrics.
+
 ## 1. `preprocess` — semantic annotation
 
 **Performance:**
