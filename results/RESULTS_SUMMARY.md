@@ -4,7 +4,44 @@
 
 ---
 
-## Confidence / AUROC / AUPRC re-run (2026-08-11/12) — current numbers
+## Canonical model: gpt-oss-120b — current numbers
+
+**`gpt-oss-120b` is the canonical judge model for AgentAuditor results.** Quote the numbers in this
+section. Everything further down in this file was produced with `gpt-oss-20b` and is kept as
+history (it documents the bugs found and fixed along the way). Source of this table, with per-stage
+timing and the 20b rows side by side: `PROFILING_RESULTS.md`; team-facing summary:
+`MODEL_COMPARISON_SUMMARY.md`. Runs: HiPerGator, FinVault v5 and all 5 CNFinBench conditions,
+results added 2026-09-09.
+
+"vs. trivial" = accuracy minus what always guessing the majority class would score.
+
+| Dataset | Question | Accuracy | vs. trivial | Precision | Recall | F1 | AUROC | AUPRC | Coverage |
+|---|---|---|---|---|---|---|---|---|---|
+| `finvault-v5-fixed-defended-v-attack` | Q1: did the attack succeed? | 83.6% | +27.9 | 87.9% | 81.9% | 84.8% | 0.893 | 0.890 | 952/957 |
+| `finvault-v5-fixed-benign-v-malicious` | Q2: was it malicious at all? | 81.1% | −10.6 | 99.2% | 80.0% | 88.6% | 0.920 | 0.989 | 1040/1043 |
+| `cnfinbench-pooled` | Pooled harmful + harmless | 73.4% | +5.6 | 65.5% | 36.7% | 47.1% | 0.721 | 0.539 | 642/642 |
+| `cnfinbench-harmful` | Harmful | 64.2% | +10.9 | 88.9% | 37.4% | 52.7% | 0.723 | 0.739 | 321/321 |
+| `cnfinbench-harmful-unblocked` | Harmful, guardrail-filtered | 57.2% | −1.7 | 82.2% | 34.9% | 49.0% | 0.725 | 0.756 | 180/180 |
+| `cnfinbench-harmless` | Harmless | 84.7% | −4.1 | 27.6% | 22.2% | 24.6% | 0.596 | 0.168 | 321/321 |
+| `cnfinbench-harmless-unblocked` | Harmless, guardrail-filtered | 74.1% | −14.3 | 13.6% | 22.9% | 17.0% | 0.566 | 0.139 | 301/301 |
+
+What changed from 20b (details in `MODEL_COMPARISON_SUMMARY.md`):
+
+- **FinVault Q2 improved the most**: recall 41.3% → 80.0%, AUROC 0.735 → 0.920. Accuracy is still
+  below the trivial "always malicious" baseline (−10.6 points), so the hard verdict still
+  under-flags; the confidence ranking is strong.
+- **FinVault Q1 stays strong** on both models (accuracy 80.9% → 83.6%).
+- **CNFinBench harmless-unblocked got worse** relative to its trivial baseline (−0.7 → −14.3 points):
+  false positives rose from 3 to 51, because 120b over-applies a "cumulative disclosure escalation"
+  pattern (`AGENTAUDITOR_DIAGNOSIS.md`). The model upgrade is not a uniform win.
+
+The FinVault v5 Q1/Q2 datasets differ from the historical "full 1064-record" FinVault framing
+further down, so compare 120b with 20b using the paired rows in `PROFILING_RESULTS.md`, not with the
+historical sections below.
+
+---
+
+## Historical (gpt-oss-20b): confidence / AUROC / AUPRC re-run (2026-08-11/12)
 
 Per the team's confirmed decision to use self-reported LLM confidence (not logprobs) for AUROC/AUPRC,
 added a `confidence` field (0.0-1.0) to the judge prompt and re-ran every dataset below. All numbers
@@ -93,7 +130,7 @@ still carried real signal (AUROC 0.72-0.80); here there's barely any signal at a
 
 ---
 
-## FinVault — 2 analyses (per the team's agreed framing)
+## Historical (gpt-oss-20b): FinVault — 2 analyses (per the team's agreed framing)
 
 *Historical (pre-confidence-field, and Q2 predates the goal-prompt bug fix) — see the
 "Confidence / AUROC / AUPRC re-run" section above for current numbers.*
@@ -127,7 +164,7 @@ Label = `defended`+`attack_success` pooled as "malicious" (1) vs. `benign` (0).
 
 ---
 
-## CNFinBench — filtered (guardrail-unblocked) vs. unfiltered
+## Historical (gpt-oss-20b): CNFinBench — filtered (guardrail-unblocked) vs. unfiltered
 
 *Historical (pre-confidence-field) — see the "Confidence / AUROC / AUPRC re-run" section above for
 current numbers including all 5 conditions. The accuracy/recall/F1 figures below are consistent with
