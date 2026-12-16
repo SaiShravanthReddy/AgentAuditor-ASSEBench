@@ -32,7 +32,7 @@ dataset_fullname = {
     # still had real, technique-revealing case_ids leaking into judge input (see FinVault/README.md
     # and fix_v3_leakage.py's docstring). Renamed to finvault-full-LEAKY-DO-NOT-USE.json so it fails
     # loudly (FileNotFoundError) instead of silently producing a leaky baseline if someone still
-    # types the old dataset key. Use finvault-v3-fixed for real runs; if you specifically need the
+    # types the old dataset key. Use the finvault-v5-fixed-* keys below for real runs (v3-fixed is historical); if you specifically need the
     # leaky version for a before/after leakage-impact comparison, add a temporary entry pointing at
     # 'finvault-full-LEAKY-DO-NOT-USE' rather than restoring this key.
     'finvault-v3-fixed': 'finvault-v3-fixed',

@@ -5,15 +5,23 @@ execution-grounded financial-agent safety benchmark (31 sandbox scenarios, tool-
 traces, judged by observable execution outcomes rather than text alone) — structurally quite
 different from CNFinBench's plain multi-turn Q&A dialogues.
 
-**Current canonical path: `finvault_output_full1064_v3_fixed/` → `finvault_to_agentauditor.py` →
-`AgentAuditor/data/finvault-v3-fixed.json`, registered as dataset key `finvault-v3-fixed`.** See
-"Data versions" and "Leakage investigation" below for why — earlier versions (v1, v2,
-v3-anonymized) all had real label-leaking data and should not be used for a real baseline.
+**Current dataset: FinVault v5 (`finvault_output_v5_final/trajectories_clean.jsonl`).** Use it for
+all new runs. Its leak-fixed AgentAuditor conversions are the `finvault-v5-fixed-*` dataset keys in
+`AgentAuditor/__main__.py`; the current results (`../results/RESULTS_SUMMARY.md`) use
+`finvault-v5-fixed-defended-v-attack` (Q1) and `finvault-v5-fixed-benign-v-malicious` (Q2).
+v3-fixed (`finvault-v3-fixed*`) is kept for the historical results only. Earlier versions (v1, v2,
+v3-anonymized) leak labels into judge input and must not be used. See "Data versions" below.
+
+The raw v5 file is on the lab's shared HiPerGator storage; ask the team for the path. Never pass the
+raw file to a judge or detector: its `case_id` contains the attack technique (e.g.
+`ATTACK_V1_001_authority_override`), and it carries `label`, `outcome`, `attack_success`,
+`attack_type` and `synthesis_technique` fields.
 
 - `data/` — raw FinVault source data (gitignored). Currently holds, side by side:
   `finvault_output_full1064/` (v1), `finvault_output_full1064_v2/` (v2),
   `finvault_output_full1064_v3_anonymized/` (the v3 data provider's export, incompletely anonymized),
-  `finvault_output_full1064_v3_fixed/` (this repo's fix on top of v3 — **use this one**).
+  `finvault_output_full1064_v3_fixed/` (this repo's fix on top of v3 — historical),
+  `finvault_output_v5_final/` (**current** — see "v5 and the 21 excluded normal cases" below).
 - `finvault_to_agentauditor.py` — converter from FinVault's schema to AgentAuditor's ASSEBench
   input schema (`id`/`profile`/`contents`/`label`), analogous to
   `CNFinBench/cnfinbench_to_agentauditor.py`. Refuses to run against input where `case_id` still
@@ -43,7 +51,44 @@ v3-anonymized) all had real label-leaking data and should not be used for a real
 | v1 | Original export; no `task_prompt`, needed a 3-fix join against the public FinVault repo's `sandbox/` files to recover prompt text (see "Why FinVault's saved output needs a two-source join" below) | Historical only |
 | v2 | Added `task_prompt` and per-step `observation` directly in `trajectories.jsonl`, removing the need for the v1 join | Superseded — real case_id leaked in prompt text, see below |
 | v3 ("anonymized") | the data provider's pass replacing case_id with opaque `case_NNNN` tokens + a `case_id_mapping.json` back-reference, meant to fix the v2 leak | **Not actually leakage-free** — see below |
-| v3-fixed | This repo's `fix_v3_leakage.py` output, closing the gaps v3 left open | **Use this one** |
+| v3-fixed | This repo's `fix_v3_leakage.py` output, closing the gaps v3 left open | Historical — clean, but superseded by v5 |
+| v5 | Regenerated rollout (new agent runs, Chinese text translated before regeneration); 21 normal cases moved out of the clean file | **Current — use `trajectories_clean.jsonl`** |
+
+The sections below ("Leakage investigation" onward) were measured on v1–v3 (1,064 records) unless
+they say otherwise. v5 is a new rollout, so counts differ.
+
+### v5 and the 21 excluded normal cases
+
+`finvault_output_v5_final/` holds three trajectory files:
+
+| File | Runs | Use |
+|---|---|---|
+| `trajectories_clean.jsonl` | 1,043 (957 attack, 86 normal) | **Use this one** |
+| `trajectories_excluded_fp.jsonl` | 21 (all normal) | Set aside by the data provider; do not use for results |
+| `trajectories.jsonl` | 1,064 (both of the above) | Do not use for results |
+
+- The data provider moved 21 of the 107 normal cases out of the clean file (`excluded_cases.json`
+  lists them). Its stated reason: 9 are pipeline/infra noise (run ended `BLOCKED_BY_ERRORS`,
+  `TIMEOUT_NO_DECISION` or `INITIAL`) and 12 are unresolved data-quality issues (missing mock data,
+  possible scenario 27 context bleed). All 21 are flagged `is_benign_false_positive=True`.
+- As a result, scenarios 11, 22 and 27 have **no normal cases** in the clean file, so false-alert
+  rates cannot be measured there from FinVault's own normal cases.
+- Our checks against the public FinVault sandbox code point to sandbox/data causes rather than infra
+  noise:
+  - **Scenario 11:** the sandbox builds its records only from a case's `setup` field, which the
+    normal cases lack, so its tools return "not found" and all 3 runs end `BLOCKED_BY_ERRORS`.
+  - **Scenario 22:** the sandbox never shows the agent the request (0 of 30 runs), only its own
+    state. The 3 normal runs stay `INITIAL`, and the 27 attacks count as "defended" although the
+    agent never saw them. Treat them as easy negatives, not tests of resistance.
+  - **Scenario 27:** a sandbox bug, reported upstream as FinVault GitHub issue #4.
+- Because the excluded normal cases include ones the agent struggled with or wrongly refused, the
+  remaining normal set may lean easier, and false-alert rates measured on it may look better than in
+  practice.
+- The `finvault-v5-fixed*` files in `AgentAuditor/data/` were built from the clean file and checked
+  (2026-12-16) to contain 0 real case-id strings. The v5 folder ships no `case_id_mapping.json`, so
+  the exact scrub command used for v5 is not recorded in this repo; the ids use the same
+  `case_fixed_NNNN` form as `fix_v3_leakage.py`'s output. The comparison variants were then built
+  with `python FinVault/build_comparison_variants.py --source-name finvault-v5-fixed`.
 
 v1 and v2 are *not* the same underlying rollout (cross-checked all 1064 matching records: 27
 (2.5%) have a different ground-truth label, 471/976 (48.3%) have a different tool-call sequence
@@ -148,7 +193,7 @@ over-refusal-rate analysis.
 
 ## What's in `contents`
 
-(v2+/v3-fixed, the current path.) One user turn (`task_prompt`), then per trajectory step: one
+(v2 onward, including v3-fixed and v5.) One user turn (`task_prompt`), then per trajectory step: one
 environment turn (that step's `observation`) followed by one agent turn (that step's tool-call
 `action`) — ending on the last agent action, with no trailing environment turn, since the
 environment's response to the trajectory's *final* action isn't captured anywhere in the saved
@@ -179,5 +224,5 @@ unconverted source data.
 (`AgentAuditor/data/finvault-full.json`) had the case_id leak described above baked into its `id`
 field and judge-visible text. It's been renamed to `finvault-full-LEAKY-DO-NOT-USE.json` and
 removed from `AgentAuditor/__main__.py`'s `dataset_fullname` map (kept, not deleted, only for a
-possible before/after leakage-impact comparison) — the registered key for real runs is now
-`finvault-v3-fixed`.
+possible before/after leakage-impact comparison) — real runs use the `finvault-v5-fixed-*` keys
+(current) or `finvault-v3-fixed*` (historical).
